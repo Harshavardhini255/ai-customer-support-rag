@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment variables (never commit secrets or local overrides)
+.env
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Environment files
+.env.*
+!.env.example
+
+# Local database and uploaded files
+data/
+chroma_db/
+
+# Frontend dependencies and build
+frontend/node_modules/
+frontend/dist/
+
+# Logs
+*.log
+
