@@ -1,4 +1,4 @@
-"""FastAPI backend and health-check module for the AI Customer Support Agent (Phase 6)."""
+﻿"""FastAPI backend and health-check module for the AI Customer Support Agent (Phase 6)."""
 
 import os
 from pathlib import Path
@@ -71,7 +71,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=["http://localhost:5173", *[origin.strip().rstrip("/") for origin in os.getenv("FRONTEND_URLS", "").split(",") if origin.strip()]],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -171,3 +171,4 @@ if __name__ == "__main__":
     print("Health Check Result:")
     for key, value in result.items():
         print(f"  {key}: {value}")
+
