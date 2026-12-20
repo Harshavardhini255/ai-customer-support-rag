@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from contextlib import asynccontextmanager
 from typing import Any
 
 from dotenv import load_dotenv
@@ -11,6 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.ingestion import ingest_pdf
 from app.rag_service import answer_customer_question
+from app.vector_store import create_collection
 
 load_dotenv()
 
@@ -60,7 +62,26 @@ class IngestionResponse(BaseModel):
     status: str
 
 
-app = FastAPI(
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Load the sample knowledge base when the vector store is empty."""
+    collection = create_collection()
+    sample_pdf = PROJECT_ROOT / "sample_docs" / "return_policy.pdf"
+
+    if collection.count() == 0 and sample_pdf.exists():
+        print("Empty knowledge base. Loading sample return policy PDF...")
+        result = ingest_pdf(sample_pdf, collection=collection)
+        print(f"Sample PDF loaded: {result['total_chunks']} chunks.")
+    elif collection.count() > 0:
+        print("Existing knowledge base found. Skipping sample ingestion.")
+    else:
+        print("WARNING: Sample PDF not found.")
+
+    yield
+
+
+app = FastAPI(lifespan=lifespan,
     title="AI Customer Support Agent (RAG)",
     description=(
         "Local Retrieval-Augmented Generation API powered by FastAPI, "
