@@ -1,6 +1,4 @@
-"""Local Ollama LLM answer generation service (Phase 5)."""
-
-import os
+﻿import os
 import requests
 from dotenv import load_dotenv
 
@@ -26,58 +24,113 @@ def generate_answer(
     context: str,
     timeout: int = DEFAULT_TIMEOUT_SECONDS,
 ) -> str:
-    """Generate a grounded customer support answer via the local Ollama chat API."""
+    """Generate a grounded answer using Groq or Ollama."""
+
     if not isinstance(question, str) or not question.strip():
         raise ValueError("question must be a non-empty string.")
     if not isinstance(context, str) or not context.strip():
         raise ValueError("context must be a non-empty string.")
 
-    base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
-    model = os.getenv("OLLAMA_MODEL", "llama3.2:3b")
-    url = f"{base_url}/api/chat"
+    provider = os.getenv("LLM_PROVIDER", "ollama").lower()
 
-    payload = {
-        "model": model,
-        "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {
-                "role": "user",
-                "content": (
-                    f"Context:\n{context.strip()}\n\n"
-                    f"Customer Question:\n{question.strip()}"
-                ),
-            },
-        ],
-        "stream": False,
-        "options": {"temperature": 0.0},
-    }
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": (
+                f"Context:\n{context.strip()}\n\n"
+                f"Customer Question:\n{question.strip()}"
+            ),
+        },
+    ]
+
+    if provider == "groq":
+        api_key = os.getenv("GROQ_API_KEY")
+        if not api_key:
+            raise ValueError("GROQ_API_KEY is not configured.")
+
+        url = "https://api.groq.com/openai/v1/chat/completions"
+        model = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
+
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+
+        payload = {
+            "model": model,
+            "messages": messages,
+            "temperature": 0,
+        }
+
+    elif provider == "ollama":
+        base_url = os.getenv(
+            "OLLAMA_BASE_URL", "http://localhost:11434"
+        ).rstrip("/")
+        model = os.getenv("OLLAMA_MODEL", "llama3.2:3b")
+        url = f"{base_url}/api/chat"
+        headers = {}
+
+        payload = {
+            "model": model,
+            "messages": messages,
+            "stream": False,
+            "options": {"temperature": 0.0},
+        }
+
+    else:
+        raise ValueError(
+            f"Unsupported LLM_PROVIDER: {provider}. Use 'ollama' or 'groq'."
+        )
 
     try:
-        response = requests.post(url, json=payload, timeout=timeout)
+        response = requests.post(
+            url,
+            headers=headers,
+            json=payload,
+            timeout=timeout,
+        )
         response.raise_for_status()
         data = response.json()
+
     except requests.exceptions.ConnectionError as exc:
         raise ConnectionError(
-            f"Could not connect to Ollama at {url}. Make sure Ollama is running."
+            f"Could not connect to {provider} API at {url}."
         ) from exc
+
     except requests.exceptions.Timeout as exc:
         raise TimeoutError(
-            f"Ollama request timed out after {timeout} seconds."
+            f"{provider} request timed out after {timeout} seconds."
         ) from exc
+
     except requests.exceptions.HTTPError as exc:
-        raise RuntimeError(f"Ollama returned an HTTP error: {exc}") from exc
+        raise RuntimeError(
+            f"{provider} returned an HTTP error: {exc}"
+        ) from exc
+
     except requests.exceptions.RequestException as exc:
-        raise RuntimeError(f"Ollama request failed: {exc}") from exc
+        raise RuntimeError(
+            f"{provider} request failed: {exc}"
+        ) from exc
 
     answer = ""
+
     if isinstance(data, dict):
-        message = data.get("message")
-        if isinstance(message, dict):
-            answer = str(message.get("content", "")).strip()
-        if not answer and "response" in data:
-            answer = str(data.get("response", "")).strip()
+        if provider == "groq":
+            choices = data.get("choices", [])
+            if choices and isinstance(choices[0], dict):
+                message = choices[0].get("message", {})
+                if isinstance(message, dict):
+                    answer = str(message.get("content", "")).strip()
+        else:
+            message = data.get("message")
+            if isinstance(message, dict):
+                answer = str(message.get("content", "")).strip()
+
+            if not answer and "response" in data:
+                answer = str(data.get("response", "")).strip()
 
     if not answer:
-        raise ValueError("Ollama returned an empty response.")
+        raise ValueError(f"{provider} returned an empty response.")
 
     return answer
